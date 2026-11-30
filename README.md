@@ -4,7 +4,7 @@
 
 RenderRank runs WebGPU rendering tests in the browser. Select a scene, choose a resolution, preview it, or run its benchmark and save the full run report as JSON to open again later. Both scenes benchmark the same way: a fixed 40-second camera path rendered without a frame-rate cap, scored from the frames finished. You can sign in with Google. Saved history for signed-in users, ranked scores, and a public leaderboard are planned.
 
-**Live build:** [renderrank.tonyxtian.com](https://renderrank.tonyxtian.com)
+**Live build:** [renderrank.github.io/RenderRank](https://renderrank.github.io/RenderRank/)
 
 Requires a WebGPU-compatible browser and GPU.
 
