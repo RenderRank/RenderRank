@@ -18,7 +18,9 @@ export interface SimulationSession {
     configure(resolution: string, lights: number): void;
     start(interactive: boolean): void;
     stop(): void;
-    destroy(): void;
+    destroy(): void | Promise<void>;
+    resetCamera?(): void;
+    getDescription?(): string;
     setMetricsCallback(callback: (fps: number, frameTime: number, gpuTime?: number) => void): void;
     // Frame times in ms as they happen, for graphs. One call per frame, or per short window when frames aren't
     // display-paced.
@@ -28,7 +30,10 @@ export interface SimulationSession {
     isBenchmarkRunning(): boolean;
 }
 
-export async function createSimulation(canvas: HTMLCanvasElement, simulation: Simulation, onLost: (message: string) => void): Promise<SimulationSession> {
+export async function createSimulation(canvas: HTMLCanvasElement, simulation: Simulation, onLost: (message: string) => void, signal = new AbortController().signal): Promise<SimulationSession> {
+    if (simulation.kind === 'asset') {
+        return (await import('./assets/session')).createAssetSession(canvas, simulation.source, onLost, signal);
+    }
     if (simulation.kind === 'procedural') {
         return (await import('./procedural/orrery_session')).createOrrerySession(canvas, onLost);
     }

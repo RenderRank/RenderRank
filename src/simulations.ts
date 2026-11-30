@@ -1,6 +1,8 @@
 import sponzaPreview from '../img/sponza-preview.jpg';
 import orreryPreview from '../img/orrery-preview.jpg';
+import avocadoPreview from '../img/avocado-preview.jpg';
 import type { Resolution } from './renderer';
+import type { AssetSource } from './assets/source';
 
 interface SimulationBase {
     id: string;
@@ -50,7 +52,31 @@ export interface ProceduralSimulation extends SimulationBase {
     kind: 'procedural';
 }
 
-export type Simulation = GltfSimulation | ProceduralSimulation;
+export interface AssetSimulation extends SimulationBase {
+    kind: 'asset';
+    source: AssetSource;
+    attribution?: { label: string; url: string };
+}
+
+export type Simulation = GltfSimulation | ProceduralSimulation | AssetSimulation;
+
+const assetDefaults = {
+    kind: 'asset' as const,
+    category: '3D asset viewer',
+    summary: 'Static glTF asset with orbit controls and studio lighting.',
+    description: 'Explore a static glTF 2.0 model with its materials and textures. The camera fits the model automatically. This viewer runs independently of the Sponza and Orrery benchmarks.',
+    renderer: 'Three.js WebGPU',
+    materials: 'glTF physically based',
+    runNote: 'Preview only · Live FPS follows the display refresh rate. Local files stay in your browser.',
+    previewHelp: 'Drag to orbit · Right-drag to pan · Scroll to zoom · Touch: one finger to orbit, two to pan or zoom',
+    benchmarkHelp: '',
+    resultLabel: 'Segment',
+    resultNote: '',
+};
+
+export function importedAsset(source: Extract<AssetSource, { kind: 'files' }>): AssetSimulation {
+    return { ...assetDefaults, id: 'local-asset', name: source.entry.name, source, preview: '', previewAlt: '' };
+}
 
 // Display order: library cards, the sidebar, and the default selection all follow this array
 export const simulations: Simulation[] = [{
@@ -97,6 +123,18 @@ export const simulations: Simulation[] = [{
     kind: 'gltf',
     source: `${import.meta.env.BASE_URL}scenes/sponza/Sponza.gltf`,
     camera: { position: [-7, 2, 0], yaw: 0, pitch: 0 },
+}, {
+    ...assetDefaults,
+    id: 'avocado',
+    name: 'Avocado',
+    summary: 'A textured glTF sample from Microsoft and Khronos · CC0.',
+    preview: avocadoPreview,
+    previewAlt: 'A cut avocado with green flesh and a brown pit',
+    source: { kind: 'url', url: `${import.meta.env.BASE_URL}scenes/avocado/Avocado.glb` },
+    attribution: {
+        label: 'Avocado · Microsoft / Khronos glTF Sample Assets · CC0 1.0',
+        url: 'https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Avocado',
+    },
 }];
 
 export const renderResolutions: Record<string, Resolution> = {

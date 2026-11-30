@@ -8,6 +8,8 @@ RenderRank runs WebGPU rendering tests in the browser. Select a scene, choose a 
 
 Requires a WebGPU-compatible browser and GPU.
 
+**Open 3D asset** previews a local static GLB or glTF with its buffers/textures. Choose files or a folder from the library, then Preview scene. The separate WebGPU viewer fits the model automatically and provides orbit/pan/zoom, camera reset, resolution controls, and live frame metrics. The bundled Avocado sample is CC0. Asset previews do not produce benchmark scores. See [asset support, architecture, and licensing](doc/asset-viewer.md).
+
 ## Team
 
 | Member | Major (Class of 2027) | Owns |
