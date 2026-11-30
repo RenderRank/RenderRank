@@ -25,7 +25,7 @@ function checkReport(data: JsonObject) {
     need(isString(data.page), 'page');
     const scene = data.scene;
     need(isObject(scene) && isString(scene.id) && isString(scene.name) && isString(scene.renderer)
-        && (scene.kind === 'gltf' || scene.kind === 'procedural' || ((data.schemaVersion === 2 || data.schemaVersion === 3) && scene.kind === 'diffusion')), 'scene');
+        && (scene.kind === 'gltf' || scene.kind === 'procedural' || ((data.schemaVersion === 2 || data.schemaVersion === 3 || data.schemaVersion === 4) && scene.kind === 'diffusion')), 'scene');
     const settings = data.settings;
     need(isObject(settings) && isString(settings.resolution) && isNumber(settings.width) && isNumber(settings.height), 'settings');
     need(allValues(data.workload, isNumber), 'workload');
@@ -39,7 +39,7 @@ function checkReport(data: JsonObject) {
     const frameTimes = data.frameTimes;
     need(isObject(frameTimes) && all(frameTimes.tMs, isNumber) && all(frameTimes.frameTimeMs, isNumber)
         && (frameTimes.tMs as unknown[]).length === (frameTimes.frameTimeMs as unknown[]).length, 'frameTimes');
-    if (data.schemaVersion === 2 || data.schemaVersion === 3) {
+    if (data.schemaVersion === 2 || data.schemaVersion === 3 || data.schemaVersion === 4) {
         const inference = data.diffusion;
         const nonnegative = (value: unknown) => isNumber(value) && value >= 0;
         const positive = (value: unknown) => isNumber(value) && value > 0;
@@ -68,7 +68,7 @@ function checkReport(data: JsonObject) {
                 && isBoolean(inference.valid) && isString(inference.note), 'diffusion.metrics');
             need(isString(inference.image) && inference.image.length < 1024 * 1024
                 && /^data:image\/(webp|png);base64,[a-zA-Z0-9+/=]+$/.test(inference.image), 'diffusion.image');
-            if (data.schemaVersion === 3) {
+            if (data.schemaVersion === 3 || data.schemaVersion === 4) {
                 const images = inference.images;
                 need(Array.isArray(images) && images.length > 0 && images.length <= 25
                     && Array.isArray(inference.runs) && images.length === inference.runs.length
@@ -86,6 +86,23 @@ function checkReport(data: JsonObject) {
                         && new Set(images.map(image => image.prompt)).size === images.length, 'diffusion.images prompts');
                 }
             } else need(inference.images === undefined, 'diffusion.images');
+            if (data.schemaVersion === 4) {
+                const prepared = inference.conditioning;
+                const digest = (value: unknown) => isString(value) && /^[a-f0-9]{64}$/.test(value);
+                need(nonnegative(inference.conditioningLoadMs), 'diffusion.conditioningLoadMs');
+                need(isObject(prepared) && prepared.version === 1 && prepared.format === 'float16-le'
+                    && digest(prepared.sha256) && digest(prepared.promptSetSha256)
+                    && Array.isArray(prepared.shape) && prepared.shape.length === 3
+                    && Number.isInteger(prepared.shape[0]) && positive(prepared.shape[0]) && prepared.shape[0] <= 25
+                    && Array.isArray(inference.images) && prepared.shape[0] >= inference.images.length
+                    && prepared.shape[1] === 77 && prepared.shape[2] === 768
+                    && prepared.bytes === prepared.shape[0] * 77 * 768 * 2
+                    && isObject(prepared.source) && isObject(model) && isObject(protocol)
+                    && prepared.source.repository === model.repository && prepared.source.revision === model.revision
+                    && prepared.source.runtime === protocol.runtime && prepared.source.backend === 'webgpu'
+                    && Array.isArray(prepared.source.textEncoderFiles) && prepared.source.textEncoderFiles.length === 2
+                    && all(prepared.source.textEncoderFiles, file => isObject(file) && isString(file.path) && digest(file.sha256)), 'diffusion.conditioning');
+            } else need(inference.conditioning === undefined && inference.conditioningLoadMs === undefined, 'diffusion.conditioning');
         }
     } else need(data.diffusion === undefined, 'schemaVersion');
 
@@ -122,7 +139,7 @@ export function parseRunReport(text: string): { report: RunReport; uploadedId?: 
         data = data.result;
     }
     if (!isObject(data) || !('schemaVersion' in data)) throw new Error('It isn’t a RenderRank run report.');
-    if (data.schemaVersion !== 1 && data.schemaVersion !== 2 && data.schemaVersion !== 3) throw new Error(`It uses report version ${String(data.schemaVersion)}, which this page can’t read.`);
+    if (data.schemaVersion !== 1 && data.schemaVersion !== 2 && data.schemaVersion !== 3 && data.schemaVersion !== 4) throw new Error(`It uses report version ${String(data.schemaVersion)}, which this page can’t read.`);
     const problems = checkReport(data);
     if (problems.length > 0) throw new Error(`These parts of the report are missing or malformed: ${problems.join(', ')}.`);
     return { report: data as unknown as RunReport, uploadedId };

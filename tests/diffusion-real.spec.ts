@@ -7,12 +7,14 @@ if (process.env.TEST_BROWSER === 'firefox') {
         firefoxUserPrefs: { 'gfx.webgpu.ignore-blocklist': true } } });
 }
 
-// Explicit opt-in: this exercises the real ~397 MB model, not a mocked inference response.
+// Explicit opt-in: real ~333 MB runtime data, not a mocked inference response.
 test('real NanoDiffuser pipeline generates the native preset', async ({ page }, testInfo) => {
     test.skip(process.env.RUN_DIFFUSION_REAL !== '1', 'Set RUN_DIFFUSION_REAL=1 after downloading the pinned model files.');
     test.setTimeout(15 * 60_000);
     page.on('console', message => console.log(`[browser ${message.type()}] ${message.text()}`));
     page.on('pageerror', error => console.log(`[page error] ${error.message}`));
+    const encoderRequests: string[] = [];
+    page.on('request', request => { if (request.url().includes('text_encoder')) encoderRequests.push(request.url()); });
     let uploaded: unknown;
     await page.route('**/api/results', async route => {
         uploaded = route.request().postDataJSON();
@@ -51,7 +53,7 @@ test('real NanoDiffuser pipeline generates the native preset', async ({ page }, 
         const printed = await page.locator('#report-json').textContent() ?? '';
         const report = JSON.parse(printed);
         const result = report.diffusion;
-        expect(report.schemaVersion).toBe(3);
+        expect(report.schemaVersion).toBe(4);
         expect(result.runs).toHaveLength(25);
         expect(result.images).toHaveLength(25);
         expect(new Set(result.images.map((image: { prompt: string }) => image.prompt)).size).toBe(25);
@@ -73,8 +75,13 @@ test('real NanoDiffuser pipeline generates the native preset', async ({ page }, 
         expect(result.protocol.steps).toBe(1);
         expect(result.protocol.decoderClipNode).toBe('/Clip');
         expect(result.protocol.decoderOutput).toBe('CPU clamp to [0, 1]');
-        expect(result.protocol.id).toBe('nanodiffuser-sdxs-deis-v4');
-        expect(result.promptEncodingMs).toBeGreaterThan(0);
+        expect(result.protocol.id).toBe('nanodiffuser-sdxs-deis-v5');
+        expect(result.promptEncodingMs).toBeUndefined();
+        expect(result.conditioningLoadMs).toBeGreaterThan(0);
+        expect(result.conditioning.shape).toEqual([25, 77, 768]);
+        expect(result.conditioning.sha256).toMatch(/^[a-f0-9]{64}$/);
+        expect(result.model.files.some((file: { id: string }) => file.id.startsWith('text_encoder'))).toBe(false);
+        expect(encoderRequests).toEqual([]);
         expect(result.runs.every((run: { textEncoderMs: number }) => run.textEncoderMs === 0)).toBe(true);
         const measuredSeconds = result.runs.reduce((sum: number, run: { totalMs: number }) => sum + run.totalMs, 0) / 1000;
         expect(measuredSeconds).toBeGreaterThan(0);
@@ -112,6 +119,9 @@ test('real NanoDiffuser pipeline generates the native preset', async ({ page }, 
         const badGrid = { ...report, diffusion: { ...result, images: result.images.map((image: object, index: number) => index === 1 ? { ...image, image: 'https://example.invalid/image.png' } : image) } };
         await page.locator('#report-file').setInputFiles({ name: 'bad-grid.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(badGrid)) });
         await expect(page.locator('#open-report-status')).toContainText('diffusion.images');
+        const badConditioning = { ...report, diffusion: { ...result, conditioning: { ...result.conditioning, sha256: 'invalid' } } };
+        await page.locator('#report-file').setInputFiles({ name: 'bad-conditioning.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(badConditioning)) });
+        await expect(page.locator('#open-report-status')).toContainText('diffusion.conditioning');
         // Background results remain inspectable, clearly marked as diagnostic.
         const invalid = { ...report, diffusion: { ...result, valid: false, note: 'Not valid: the tab was hidden during measured images.' } };
         await page.locator('#report-file').setInputFiles({ name: 'hidden.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(invalid)) });

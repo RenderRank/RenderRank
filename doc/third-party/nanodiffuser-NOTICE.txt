@@ -20,7 +20,12 @@ Q4 matrix and INT8 convolution storage in the UNet, FP16 TAESD decoder, browser
 compatibility changes, and an exported one-step DEIS sampling contract. The
 publisher reports no additional training or fine-tuning for this conversion.
 
-RenderRank uses these model files unchanged. It supplies its own fixed prompt,
+RenderRank uses these model files unchanged. It supplies its own fixed prompts,
 seeded input noise, benchmark orchestration, and report UI. File sizes and
 SHA-256 digests are recorded in src/diffusion/model-manifest.json and every run
 report. The preview thumbnail is an actual local output of this pipeline.
+
+RenderRank also distributes FP16 prompt-conditioning outputs generated from
+the unchanged pinned Q4 CLIP text encoder for the fixed 25-prompt suite. The
+artifact manifest records the source model, encoder hashes and runtime. The
+accompanying model license and use restrictions remain available to users.

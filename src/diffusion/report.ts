@@ -6,7 +6,7 @@ import { collectDeviceReport } from '../device';
 export async function buildDiffusionReport(scene: Simulation, result: DiffusionResult, adapter?: GPUAdapter): Promise<RunReport> {
     const { preset, protocol } = result;
     return {
-        schemaVersion: 3,
+        schemaVersion: 4,
         finishedAt: new Date().toISOString(),
         page: location.origin + location.pathname,
         scene: { id: scene.id, name: scene.name, kind: scene.kind, renderer: scene.renderer },

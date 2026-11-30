@@ -150,6 +150,10 @@ export function renderReport(container: HTMLElement, report: RunReport) {
             ['Scheduler', protocol.scheduler], ['Denoising steps', protocol.steps], ['Timestep', protocol.timestep],
             ['Decoder output', protocol.decoderOutput ?? 'WebGPU clamp to [0, 1]'],
             ['Prompt encoding', protocol.promptEncoding ?? 'Every generation'],
+            ...(report.diffusion.conditioning ? [
+                ['Conditioning SHA-256', report.diffusion.conditioning.sha256] as Entry,
+                ['Prompt set SHA-256', report.diffusion.conditioning.promptSetSha256] as Entry,
+            ] : []),
             ['Guidance scale', protocol.guidanceScale], ['Seed', protocol.seed], ['Batch size', protocol.batchSize],
             ['Warmup images', protocol.warmupImages], ['Measured images', protocol.measuredImages],
             ...model.files.map(file => [file.id + ' SHA-256', file.sha256] as Entry),

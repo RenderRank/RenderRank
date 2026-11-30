@@ -240,7 +240,7 @@ function updateRunMode() {
         element('loop-settings').hidden = true;
         element('run-label').textContent = 'Run benchmark';
         const preset = diffusionPresets.find(preset => preset.id === resolution.value) ?? diffusionPresets[0];
-        element('preset-description').textContent = `${preset.width} × ${preset.height} · NanoDiffuser · Q4 / INT8 weights, FP16 decoder · ${diffusionProtocol.steps} DEIS step · Guidance off · Seed ${diffusionProtocol.seed} · Batch ${diffusionProtocol.batchSize}. ${diffusionProtocol.warmupImages} warmup images, then ${diffusionProtocol.measuredImages} measured images. Prompts are encoded during setup.`;
+        element('preset-description').textContent = `${preset.width} × ${preset.height} · NanoDiffuser · Q4 / INT8 weights, FP16 decoder · ${diffusionProtocol.steps} DEIS step · Guidance off · Seed ${diffusionProtocol.seed} · Batch ${diffusionProtocol.batchSize}. ${diffusionProtocol.warmupImages} warmup images, then ${diffusionProtocol.measuredImages} measured images. Precomputed prompts are loaded during setup.`;
         element('run-note').textContent = selected.runNote;
         return;
     }

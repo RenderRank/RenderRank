@@ -1,13 +1,15 @@
 import prompts from './prompts.json';
 import manifest from './model-manifest.json';
+import conditioning from './conditioning/manifest.json';
 
 export const diffusionPrompts = prompts;
 export const diffusionPrompt = prompts[0].text;
 export const promptTokenIds = prompts[0].tokenIds;
-export const modelManifest = manifest;
+export const modelManifest = { ...manifest, files: manifest.files.filter(file => !file.id.startsWith('text_encoder')) };
+export const conditioningManifest = conditioning;
 export const diffusionProtocol = {
-    id: 'nanodiffuser-sdxs-deis-v4', model: 'NanoDiffuser · SDXS-512-DreamShaper', runtime: 'onnxruntime-web@1.31.1',
-    precision: 'Q4 CLIP / Q4+INT8 UNet / FP16 TAESD', scheduler: 'DEIS · exported one-step coefficients',
+    id: 'nanodiffuser-sdxs-deis-v5', model: 'NanoDiffuser · SDXS-512-DreamShaper', runtime: 'onnxruntime-web@1.31.1',
+    precision: 'Precomputed FP16 CLIP / Q4+INT8 UNet / FP16 TAESD', scheduler: 'DEIS · exported one-step coefficients',
     steps: 1, timestep: 999, guidanceScale: 0, seed: 42, batchSize: 1,
     warmupImages: 2, measuredImages: prompts.length, latentScale: 1,
     // NanoDiffuser's pinned manifest: use the exported sampling contract directly.
@@ -16,7 +18,7 @@ export const diffusionProtocol = {
     // ORT 1.31.1's FP16 Clip shader fails Firefox's WGSL validation. Keep this
     // final output operation on CPU on every browser so the workload is fixed.
     decoderClipNode: '/Clip', decoderOutput: 'CPU clamp to [0, 1]',
-    promptEncoding: '25 fixed prompts encoded during setup; excluded from measured generations',
+    promptEncoding: 'Precomputed FP16 embeddings loaded during setup; excluded from measured generations',
 } as const;
 
 export const diffusionPresets = [
@@ -42,6 +44,8 @@ export interface DiffusionResult {
     backend: 'webgpu';
     initializationMs: number;
     promptEncodingMs?: number;
+    conditioning?: typeof conditioning;
+    conditioningLoadMs?: number;
     warmupMs: number;
     runs: GenerationTiming[];
     imagesPerMinute: number;

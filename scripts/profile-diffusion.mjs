@@ -21,7 +21,7 @@ await page.route('**/src/diffusion/config.ts*', async route => {
     const source = await response.text();
     if (!source.includes('const diffusionPrompts = prompts;')) throw new Error('Profiling requires the Vite development server.');
     await route.fulfill({ response, body: source.replace('const diffusionPrompts = prompts;', 'const diffusionPrompts = prompts.slice(0, 8);').replace('measuredImages: prompts.length', 'measuredImages: 8')
-        .replace('25 fixed prompts encoded during setup', '8 diagnostic prompts encoded during setup').replace('nanodiffuser-sdxs-deis-v4', 'nanodiffuser-sdxs-deis-v4-profile') });
+        .replace('nanodiffuser-sdxs-deis-v5', 'nanodiffuser-sdxs-deis-v5-profile') });
 });
 page.on('worker', worker => worker.evaluate(() => {
     const requestDevice = GPUAdapter.prototype.requestDevice;

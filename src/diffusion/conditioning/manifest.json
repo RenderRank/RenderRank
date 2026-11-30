@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "format": "float16-le",
+  "shape": [
+    25,
+    77,
+    768
+  ],
+  "bytes": 2956800,
+  "sha256": "419e495b41c0cf707326da61976bebe4ceb449d5e6167fed7a13aedf1dc50921",
+  "promptSetSha256": "412c7f0f18e9cf22a7815dc4e27ad05893f06aa9f4ea58bd3b7bc7ccb92e65ff",
+  "source": {
+    "repository": "utkucoban/NanoDiffuser",
+    "revision": "1ddd730293a25d47a4393a372c21c18f00c16dfa",
+    "runtime": "onnxruntime-web@1.31.1",
+    "backend": "webgpu",
+    "textEncoderFiles": [
+      {
+        "path": "text_encoder_q4.onnx",
+        "sha256": "01d1fdf3d1639e7badb1f098488a22667642246afb7547b573d9aec9d9d12206"
+      },
+      {
+        "path": "text_encoder_q4.onnx.data",
+        "sha256": "009d9c5a79ea3db9f8fc5983744d1bd48fd853cdd2f7bec2501793c7c30e2f3b"
+      }
+    ]
+  }
+}

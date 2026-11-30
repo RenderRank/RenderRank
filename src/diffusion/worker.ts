@@ -6,6 +6,7 @@ import {
 import type { DiffusionPreset, GenerationTiming, WorkerMessage } from './config';
 import { loadModel } from './model-cache';
 import { floatTensorValues, toFloat16 } from './float16';
+import { loadPreparedPrompts } from './conditioning';
 
 const send = (message: WorkerMessage, transfer: Transferable[] = []) => self.postMessage(message, { transfer });
 const progress = (message: string) => send({ type: 'progress', message });
@@ -24,6 +25,7 @@ async function run(preset: DiffusionPreset, preview: boolean) {
     let completed: Extract<WorkerMessage, { type: 'done' }> | undefined;
     try {
         const initStart = performance.now();
+        const prepared = await loadPreparedPrompts(progress);
         for (const file of modelManifest.files.filter(file => !file.path.endsWith('.data'))) {
             const data = await loadModel(file, progress);
             const external = modelManifest.files.find(candidate => candidate.path === file.path + '.data');
@@ -44,15 +46,12 @@ async function run(preset: DiffusionPreset, preview: boolean) {
             sessions.set(file.id, session);
         }
         device = await ort.env.webgpu.device;
-        const encoder = sessions.get('text_encoder')!;
         const unet = sessions.get('unet')!;
         const decoder = sessions.get('vae_decoder')!;
         const latent = preset.width / 8;
         const dims = [1, 4, latent, latent];
         const noise = makeNoise(4 * latent * latent);
         const scaled = Float32Array.from(noise, value => value * diffusionProtocol.modelInputScale);
-        const inputType = encoder.inputMetadata[0];
-        if (!inputType.isTensor) throw new Error('Unexpected text encoder input.');
         const input = new ort.Tensor('float16', toFloat16(scaled), dims);
         const timestepInfo = unet.inputMetadata.find(value => value.name === 'timestep');
         if (!timestepInfo?.isTensor) throw new Error('Missing timestep input.');
@@ -61,27 +60,9 @@ async function run(preset: DiffusionPreset, preview: boolean) {
             ? new ort.Tensor('int64', BigInt64Array.of(999n), timestepDims)
             : new ort.Tensor('float32', Float32Array.of(999), timestepDims);
         tensors.push(input, timestep);
-        // Encode the fixed prompt suite outside timing to keep the benchmark
-        // focused on diffusion. Every device uses the same prompts and order.
-        const promptStart = performance.now();
         const prompts = preview ? diffusionPrompts.slice(0, 1) : diffusionPrompts;
-        const contexts: ort.Tensor[] = [];
-        for (const [index, prompt] of prompts.entries()) {
-            progress(`Encoding prompt ${index + 1} of ${prompts.length}…`);
-            const ids = inputType.type === 'int64'
-                ? new ort.Tensor('int64', BigInt64Array.from(prompt.tokenIds, BigInt), [1, 77])
-                : new ort.Tensor('int32', Int32Array.from(prompt.tokenIds), [1, 77]);
-            let encoded: ort.InferenceSession.ReturnType | undefined;
-            try {
-                encoded = await encoder.run({ input_ids: ids });
-                const embeddings = await encoded[encoder.outputNames[0]].getData() as Float32Array;
-                const context = new ort.Tensor('float16', toFloat16(embeddings), [1, 77, 768]);
-                contexts.push(context);
-                tensors.push(context);
-            } finally { ids.dispose(); if (encoded) Object.values(encoded).forEach(tensor => tensor.dispose()); }
-        }
-        await device.queue.onSubmittedWorkDone();
-        const promptEncodingMs = performance.now() - promptStart;
+        const contexts = prompts.map((_, index) => new ort.Tensor('float16', prepared.embeddings[index], [1, 77, 768]));
+        tensors.push(...contexts);
         const initializationMs = performance.now() - initStart;
         let pixels: Uint8ClampedArray = new Uint8ClampedArray();
 
@@ -141,7 +122,8 @@ async function run(preset: DiffusionPreset, preview: boolean) {
         const mean = times.reduce((sum, value) => sum + value, 0) / count;
         const result = {
             protocol: diffusionProtocol, model: modelManifest, prompt: diffusionPrompt, tokenIds: promptTokenIds,
-            preset, backend: 'webgpu' as const, initializationMs, promptEncodingMs, warmupMs, runs,
+            preset, backend: 'webgpu' as const, initializationMs, conditioning: prepared.manifest,
+            conditioningLoadMs: prepared.loadMs, warmupMs, runs,
             imagesPerMinute: 60000 / mean, medianMs: (sorted[Math.floor((count - 1) / 2)] + sorted[Math.floor(count / 2)]) / 2,
             variationPercent: 100 * Math.sqrt(times.reduce((sum, value) => sum + (value - mean) ** 2, 0) / count) / mean,
         };
