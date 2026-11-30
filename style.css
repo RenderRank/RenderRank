@@ -220,4 +220,40 @@ main > .compatibility { margin: 0 0 24px; }
 /* Scene setup: benchmark or stress test */
 #test-settings { margin-top: 25px; }
 #loop-settings { margin-top: 25px; }
+#diffusion-details { margin-top: 28px; }
+#diffusion-prompt { margin: 12px 0 0; padding-left: 16px; border-left: 2px solid #66513a; color: #d0d1d6; font-size: 14px; line-height: 1.7; }
+#diffusion-details a { text-decoration: underline; text-underline-offset: 3px; }
+#diffusion-details details { margin-top: 12px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+#diffusion-prompt-list { padding-left: 22px; }
+#diffusion-prompt-list li + li { margin-top: 8px; }
+#diffusion-canvas { max-width: 100%; max-height: 100%; object-fit: contain; }
+.diffusion-live-output { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; height: 100%; min-height: 0; max-width: 100%; margin: 0; padding: 16px; }
+.diffusion-live-output #diffusion-canvas { flex: 0 1 auto; min-height: 0; max-height: calc(100% - 74px); }
+.diffusion-live-output figcaption { flex: 0 0 auto; max-width: 650px; font-size: 12px; line-height: 1.5; text-align: center; color: var(--muted); }
+.diffusion-viewer .canvas-wrap { display: grid; place-items: center; }
+.diffusion-grid-viewer .canvas-wrap { display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 16px; container-type: size; }
+.diffusion-grid.diffusion-live-grid { flex: none; width: min(100cqw, 100cqh, 740px); min-width: 0; margin: 0; gap: 8px; }
+.diffusion-live-grid .diffusion-tile { aspect-ratio: 1; border: 1px solid var(--line); background: #151619; }
+.diffusion-live-grid .diffusion-tile[data-state="generating"] { border-color: var(--accent); }
+.diffusion-live-grid .diffusion-pending-prompt { position: absolute; inset: 0; display: grid; place-items: center; overflow: auto; padding: clamp(4px, .8cqw, 12px); color: var(--muted); font-size: clamp(8px, 1.5cqw, 11px); line-height: 1.4; text-align: center; }
+.diffusion-live-grid .diffusion-tile[data-state="generating"] .diffusion-pending-prompt { padding-top: 30px; }
+.diffusion-live-grid .spinner { position: absolute; top: 6px; right: 6px; width: 18px; height: 18px; }
+.diffusion-live-grid .diffusion-tile img { width: 100%; height: 100%; border: 0; }
+.diffusion-grid.diffusion-live-grid .diffusion-tile:not([data-state="complete"]) figcaption { visibility: hidden; }
+.diffusion-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.diffusion-metrics .report-card { display: flex; flex-direction: column; gap: 10px; }
+.diffusion-metrics span { font-size: 12px; color: var(--muted); }
+.diffusion-metrics strong { font-size: 30px; font-weight: 500; color: var(--accent); font-variant-numeric: tabular-nums; }
+.diffusion-output { margin: 24px 0; }
+.diffusion-output img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; }
+.diffusion-output figcaption { max-width: 640px; margin-top: 10px; font-size: 12px; line-height: 1.7; color: var(--muted); white-space: pre-line; }
+.diffusion-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 24px 0 12px; }
+.diffusion-tile { position: relative; min-width: 0; margin: 0; outline-offset: 4px; border-radius: 8px; }
+.diffusion-grid img { display: block; width: 100%; height: auto; aspect-ratio: 1; border: 1px solid var(--line); border-radius: 8px; }
+.diffusion-grid figcaption { position: absolute; z-index: 2; left: 0; bottom: 8px; width: 240px; max-width: calc(100vw - 40px); padding: 10px 12px; border: 1px solid #555; border-radius: 6px; background: #17181cf5; color: #f0f0f2; font-size: 12px; line-height: 1.5; pointer-events: none; visibility: hidden; }
+.diffusion-grid .diffusion-tile:nth-child(5n + 3) figcaption { left: 50%; transform: translateX(-50%); }
+.diffusion-grid .diffusion-tile:nth-child(5n + 4) figcaption, .diffusion-grid .diffusion-tile:nth-child(5n + 5) figcaption { left: auto; right: 0; }
+.diffusion-grid .diffusion-tile:hover figcaption, .diffusion-grid .diffusion-tile:focus figcaption { visibility: visible; }
+@media (max-width: 600px) { .diffusion-grid { gap: 6px; } }
+@media (max-width: 600px) { .diffusion-metrics { grid-template-columns: 1fr; gap: 10px; } .diffusion-metrics strong { font-size: 26px; } }
 .number-input { display: block; margin-top: 10px; border: 1px solid #36383e; border-radius: 6px; background: #202125; color: #dedee1; width: 100%; padding: 12px 10px; font-size: 12px; font-variant-numeric: tabular-nums; }

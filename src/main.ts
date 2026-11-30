@@ -9,6 +9,9 @@ import type { RunMeasurements, RunReport } from './report';
 import { formatJson, renderReport } from './ui/report_view';
 import { maxReportFileBytes, parseRunReport, reportFileName } from './report_file';
 import { accountsEnabled, currentAccount, onAccountChange, renderSignInButton, signOut } from './auth';
+import { diffusionPresets, diffusionPrompts, diffusionProtocol } from './diffusion/config';
+import { renderDiffusionResults } from './diffusion/view';
+import { createLiveGrid } from './diffusion/live-grid';
 
 const icons = {
     cube: '<path d="m12 3 9 5v8l-9 5-9-5V8zM3 8l9 5 9-5M12 13v8M7.5 5.5l9 5"/>',
@@ -84,11 +87,13 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
                         <div class="scene-image framed"><img id="scene-image" alt=""></div>
                         <div class="scene-specs"><div><span>GRAPHICS API</span><strong>WebGPU</strong></div><div><span>RENDERER</span><strong id="spec-renderer"></strong></div><div><span>MATERIALS</span><strong id="spec-materials"></strong></div></div>
                         <p id="scene-description" class="scene-description"></p>
+                        <div id="diffusion-details" hidden><span class="eyebrow">FIXED PROMPT SUITE</span><p id="diffusion-prompt" class="run-note"></p><details><summary>View prompts</summary><ol id="diffusion-prompt-list"></ol></details><p class="run-note">NanoDiffuser · SDXS by IDKiro · <a href="${import.meta.env.BASE_URL}${import.meta.env.DEV ? 'doc/third-party' : 'licenses'}/nanodiffuser-LICENSE.txt" target="_blank" rel="noopener">Model license and use restrictions</a> · <a href="https://huggingface.co/utkucoban/NanoDiffuser" target="_blank" rel="noopener">Model source</a></p></div>
                     </div>
                     <section class="configuration" aria-labelledby="config-title">
                         <span class="eyebrow" id="config-title">RUN SETTINGS</span>
-                        <label class="field-label first" for="resolution">Render resolution</label>
+                        <label id="resolution-label" class="field-label first" for="resolution">Render resolution</label>
                         <select id="resolution">${Object.entries(renderResolutions).map(([name, value]) => `<option value="${name}">${name} · ${value.width} × ${value.height}</option>`).join('')}</select>
+                        <p id="preset-description" class="run-note" hidden></p>
                         <div id="test-settings"><label class="field-label" for="test-mode">Test</label>
                         <select id="test-mode"><option value="benchmark">Benchmark · one pass</option><option value="stress">Stress test · looped</option></select></div>
                         <div id="loop-settings" hidden><label class="field-label" for="loops">Loops</label>
@@ -97,6 +102,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
                         <input id="lights" type="range" min="1" max="${maxPointLights}" step="1" value="500" style="--range-progress: ${(499 / (maxPointLights - 1) * 100).toFixed(2)}%"><div class="range-labels"><span>1</span><span>${maxPointLights.toLocaleString('en-US')}</span></div></div>
                         <div class="run-actions"><button id="run" class="button primary">${icon('play')}<span id="run-label">Run benchmark</span></button><button id="preview" class="button secondary">Preview scene${icon('arrow')}</button></div>
                         <p id="run-note" class="run-note"></p>
+                        <p id="diffusion-compatibility" class="run-note" role="status" hidden>This preset requires a WebGPU adapter with FP16 (shader-f16) support.</p>
                         <a id="last-result" class="last-result" href="#/results" hidden>View last result${icon('arrow')}</a>
                     </section>
                 </div>
@@ -108,11 +114,12 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
                     <div class="result-actions"><button id="run-again" class="button secondary compact">${icon('play')}Run again</button><button id="download" class="button secondary compact">${icon('download')}Export JSON</button><button id="upload" class="button primary compact">${icon('upload')}<span>Upload score</span></button></div></div>
                 <p id="upload-status" class="upload-status" role="status" hidden></p>
                 <div id="score" class="score" hidden><span class="eyebrow" id="score-label">SCORE</span><strong id="score-value"></strong><span id="score-detail"></span><p id="score-note" class="run-note"></p></div>
-                <h2 class="section-title">Frame time over the run</h2>
+                <div id="diffusion-results" hidden></div>
+                <div id="graphics-results"><h2 class="section-title">Frame time over the run</h2>
                 <div id="frame-chart" class="frame-chart"></div>
                 <h2 class="section-title" id="table-title">By segment</h2>
                 <div class="table-scroll"><table><thead><tr><th id="result-label">Point lights</th><th id="result-score" hidden>Score</th><th>Avg. frame time</th><th>Min.</th><th>Max.</th><th id="result-gpu" hidden>Avg. GPU time</th></tr></thead><tbody id="result-rows"></tbody></table></div>
-                <p id="result-note" class="run-note"></p>
+                <p id="result-note" class="run-note"></p></div>
                 <h2 class="section-title">Run report</h2>
                 <p class="run-note report-intro">Export JSON saves, and Upload score sends, exactly this report: the score, frame times, and table above, and every detail below. It contains no IP address, language, or time zone.</p>
                 <div id="report" class="report"></div>
@@ -132,6 +139,22 @@ const loopsInput = element<HTMLInputElement>('loops');
 const lights = element<HTMLInputElement>('lights');
 const viewer = element<HTMLDialogElement>('viewer');
 const canvas = element<HTMLCanvasElement>('mainCanvas');
+const diffusionCanvas = document.createElement('canvas');
+diffusionCanvas.id = 'diffusion-canvas';
+diffusionCanvas.hidden = true;
+diffusionCanvas.setAttribute('aria-label', 'Generated benchmark image');
+const diffusionLiveOutput = document.createElement('figure');
+diffusionLiveOutput.className = 'diffusion-live-output';
+diffusionLiveOutput.hidden = true;
+const diffusionLiveCaption = document.createElement('figcaption');
+diffusionLiveCaption.id = 'diffusion-live-caption';
+diffusionLiveOutput.append(diffusionCanvas, diffusionLiveCaption);
+const diffusionLiveGrid = document.createElement('div');
+diffusionLiveGrid.id = 'diffusion-live-grid';
+diffusionLiveGrid.className = 'diffusion-grid diffusion-live-grid';
+diffusionLiveGrid.setAttribute('aria-label', 'Image generation progress');
+diffusionLiveGrid.hidden = true;
+canvas.after(diffusionLiveOutput, diffusionLiveGrid);
 const upload = element<HTMLButtonElement>('upload');
 const uploadLabel = upload.querySelector('span')!;
 const sparkline = new Sparkline(element<HTMLCanvasElement>('live-graph'), element('live-graph-axis'));
@@ -142,9 +165,18 @@ let initializing: Promise<SimulationSession> | undefined;
 let controller: AbortController | undefined;
 let busy = false;
 let failed = false;
+let gpuReady = false;
 let adapter: GPUAdapter | undefined;
 let shown: ShownResult | undefined;
 let unmountChart: (() => void) | undefined;
+
+function setBusy(value: boolean) {
+    busy = value;
+    run.disabled = preview.disabled = busy || failed || !gpuReady
+        || (selected.kind === 'diffusion' && !adapter?.features.has('shader-f16'));
+    element('diffusion-compatibility').hidden = selected.kind !== 'diffusion' || !gpuReady || !!adapter?.features.has('shader-f16');
+}
+setBusy(false);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Screens
@@ -163,6 +195,24 @@ function selectSimulation(scene: Simulation) {
     element('spec-renderer').textContent = scene.renderer;
     element('spec-materials').textContent = scene.materials;
     element('light-settings').hidden = scene.kind !== 'gltf';
+    const diffusion = scene.kind === 'diffusion';
+    element('diffusion-details').hidden = !diffusion;
+    element('diffusion-prompt').textContent = `${diffusionPrompts.length} different prompts, in a fixed order. Seed ${diffusionProtocol.seed} for every image. Preview uses the first prompt.`;
+    element('diffusion-prompt-list').replaceChildren(...diffusionPrompts.map(prompt => {
+        const item = document.createElement('li');
+        item.textContent = prompt.text;
+        return item;
+    }));
+    element('preset-description').hidden = !diffusion;
+    element('resolution-label').textContent = diffusion ? 'Image preset' : 'Render resolution';
+    const previousResolution = resolution.value;
+    const options = diffusion ? diffusionPresets.map(preset => ({ value: preset.id, text: `${preset.name} · ${preset.width} × ${preset.height}` }))
+        : Object.entries(renderResolutions).map(([name, size]) => ({ value: name, text: `${name} · ${size.width} × ${size.height}` }));
+    resolution.replaceChildren(...options.map(option => new Option(option.text, option.value)));
+    resolution.value = options.some(option => option.value === previousResolution) ? previousResolution : diffusion ? 'standard' : '1080p';
+    resolution.disabled = diffusion;
+    preview.textContent = diffusion ? 'Generate preview' : 'Preview scene';
+    setBusy(busy);
     element('test-settings').hidden = !scene.stress;
     // A different scene starts on its benchmark, not on a stress test chosen for the last one
     if (!scene.stress || changed) testMode.value = 'benchmark';
@@ -186,6 +236,14 @@ function stressLoops(): number {
 }
 
 function updateRunMode() {
+    if (selected.kind === 'diffusion') {
+        element('loop-settings').hidden = true;
+        element('run-label').textContent = 'Run benchmark';
+        const preset = diffusionPresets.find(preset => preset.id === resolution.value) ?? diffusionPresets[0];
+        element('preset-description').textContent = `${preset.width} × ${preset.height} · NanoDiffuser · Q4 / INT8 weights, FP16 decoder · ${diffusionProtocol.steps} DEIS step · Guidance off · Seed ${diffusionProtocol.seed} · Batch ${diffusionProtocol.batchSize}. ${diffusionProtocol.warmupImages} warmup images, then ${diffusionProtocol.measuredImages} measured images. Prompts are encoded during setup.`;
+        element('run-note').textContent = selected.runNote;
+        return;
+    }
     const stress = stressSelected() ? selected.stress! : undefined;
     element('loop-settings').hidden = !stress;
     element('run-label').textContent = stress ? 'Run stress test' : 'Run benchmark';
@@ -200,6 +258,7 @@ function updateRunMode() {
         + `It reports frame-rate stability: the lowest loop score as a percentage of the highest. ${stabilityPassMark * 100}% or more passes.`;
 }
 testMode.addEventListener('change', updateRunMode);
+resolution.addEventListener('change', updateRunMode);
 loopsInput.addEventListener('input', updateRunMode);
 // Shows the count that will actually run once editing is done
 loopsInput.addEventListener('change', () => {
@@ -259,12 +318,15 @@ async function checkGpu() {
         adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }) ?? undefined;
         if (!adapter) throw new Error('No compatible GPU was found. Check that hardware acceleration is enabled in your browser.');
         displayDevice();
+        gpuReady = true;
+        setBusy(busy);
         element('gpu-status').innerHTML = '<span class="status-dot ready"></span>WebGPU ready';
     } catch (error) {
         displayDevice();
         element('gpu-status').innerHTML = '<span class="status-dot unavailable"></span>WebGPU unavailable';
         showCompatibility((error as Error).message);
-        run.disabled = preview.disabled = true;
+        gpuReady = false;
+        setBusy(busy);
     }
 }
 void checkGpu();
@@ -281,7 +343,8 @@ function segmentLabel(message: string): string | undefined {
 
 async function openSimulation(benchmark: boolean) {
     if (busy || failed) return;
-    busy = true;
+    if (selected.kind === 'diffusion') return openDiffusion(benchmark);
+    setBusy(true);
     controller = new AbortController();
     const signal = controller.signal;
     const scene = selected;
@@ -289,6 +352,12 @@ async function openSimulation(benchmark: boolean) {
     // Keeps the display awake during a run: a display that sleeps hides the tab, which invalidates the result
     let wakeLock: WakeLockSentinel | undefined;
     viewer.showModal();
+    viewer.classList.remove('diffusion-viewer', 'diffusion-grid-viewer');
+    canvas.hidden = false;
+    diffusionCanvas.hidden = true;
+    diffusionLiveOutput.hidden = true;
+    diffusionLiveGrid.hidden = true;
+    element('live-graph').closest('figure')!.hidden = false;
     element('viewer-title').textContent = scene.name;
     element('viewer-mode').textContent = !benchmark ? 'Preview' : loops > 1 ? 'Stress test' : 'Benchmark';
     element('benchmark-progress').textContent = '';
@@ -306,7 +375,7 @@ async function openSimulation(benchmark: boolean) {
             showCompatibility(message);
             viewer.close();
             run.disabled = preview.disabled = true;
-            busy = false;
+            setBusy(false);
         }));
         session = await initializing;
         if (signal.aborted) return;
@@ -365,7 +434,7 @@ async function openSimulation(benchmark: boolean) {
         }
     } finally {
         void wakeLock?.release().catch(() => {});
-        if (!viewer.open) busy = false;
+        if (!viewer.open) setBusy(false);
     }
 }
 
@@ -375,7 +444,82 @@ function closeViewer() {
     session?.setSampleCallback(null);
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     viewer.close();
-    if (session && !session.isBenchmarkRunning()) busy = false;
+    if (session && !session.isBenchmarkRunning()) setBusy(false);
+}
+
+async function openDiffusion(benchmark: boolean) {
+    setBusy(true);
+    session?.destroy();
+    session = undefined;
+    initializing = undefined;
+    controller = new AbortController();
+    const signal = controller.signal;
+    const scene = selected;
+    const preset = resolution.value;
+    let wakeLock: WakeLockSentinel | undefined;
+    viewer.classList.add('diffusion-viewer');
+    viewer.classList.toggle('diffusion-grid-viewer', benchmark);
+    viewer.showModal();
+    canvas.hidden = true;
+    diffusionCanvas.hidden = true;
+    diffusionLiveOutput.hidden = true;
+    diffusionLiveCaption.textContent = '';
+    const liveGrid = benchmark ? createLiveGrid(diffusionLiveGrid, diffusionPrompts) : undefined;
+    diffusionLiveGrid.hidden = true;
+    element('live-graph').closest('figure')!.hidden = true;
+    element('viewer-title').textContent = scene.name;
+    element('viewer-mode').textContent = benchmark ? 'Benchmark' : 'Preview';
+    element('viewer-help').textContent = benchmark ? scene.benchmarkHelp : scene.previewHelp;
+    element('loading').hidden = false;
+    element('loading-message').textContent = 'Preparing local image generation…';
+    element('benchmark-progress').textContent = '';
+    element('live-metrics').textContent = benchmark ? `0 / ${diffusionPrompts.length} images` : '';
+    element('compatibility').hidden = true;
+    try {
+        wakeLock = await navigator.wakeLock?.request('screen').catch(() => undefined);
+        const { runDiffusion } = await import('./diffusion/client');
+        signal.throwIfAborted();
+        const result = await runDiffusion(diffusionCanvas, preset, !benchmark, signal, message => {
+            element('loading-message').textContent = message;
+            element('benchmark-progress').textContent = message;
+        }, (image, index, total) => {
+            if (signal.aborted) return;
+            element('loading').hidden = true;
+            if (liveGrid) liveGrid.complete(image, index);
+            else {
+                diffusionCanvas.hidden = false;
+                diffusionLiveOutput.hidden = false;
+                diffusionCanvas.setAttribute('aria-label', `Generated image ${index + 1} of ${total}: ${image.prompt}`);
+                diffusionLiveCaption.textContent = `Image ${index + 1} of ${total} · ${image.prompt}`;
+            }
+            element('live-metrics').textContent = `${index + 1} / ${total} images`;
+        }, index => {
+            if (signal.aborted || !liveGrid) return;
+            element('loading').hidden = true;
+            diffusionLiveGrid.hidden = false;
+            liveGrid.start(index);
+        });
+        if (signal.aborted) return;
+        element('loading').hidden = true;
+        diffusionCanvas.hidden = benchmark;
+        element('live-metrics').textContent = `${(result.medianMs / 1000).toFixed(2)} s / image`;
+        element('benchmark-progress').textContent = benchmark ? 'Complete' : 'Preview complete · Warmup excluded only in benchmark mode';
+        if (benchmark) {
+            const { buildDiffusionReport } = await import('./diffusion/report');
+            const report = await buildDiffusionReport(scene, result, adapter);
+            if (signal.aborted) return;
+            closeViewer();
+            showResult({ report });
+        }
+    } catch (error) {
+        if (!signal.aborted) {
+            showCompatibility(`Unable to generate the benchmark image. ${(error as Error).message}`);
+            closeViewer();
+        }
+    } finally {
+        void wakeLock?.release().catch(() => {});
+        setBusy(false);
+    }
 }
 run.addEventListener('click', () => void openSimulation(true));
 preview.addEventListener('click', () => void openSimulation(false));
@@ -417,7 +561,13 @@ function renderResults() {
     element('results-heading').textContent = `${report.scene.name} results`;
     element('result-settings').textContent = `${report.settings.resolution} · ${report.scene.renderer} · ${new Date(report.finishedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`;
     const { score, stress } = report;
-    element('run-again').hidden = !scene || !(report.settings.resolution in renderResolutions) || (stress !== undefined && !scene.stress);
+    const knownResolution = scene?.kind === 'diffusion'
+        ? diffusionPresets.some(preset => preset.id === report.settings.resolution)
+        : report.settings.resolution in renderResolutions;
+    element('run-again').hidden = !scene || !knownResolution || (stress !== undefined && !scene.stress);
+    element('graphics-results').hidden = !!report.diffusion;
+    element('diffusion-results').hidden = !report.diffusion;
+    if (report.diffusion) renderDiffusionResults(element('diffusion-results'), report.diffusion);
 
     element('score').hidden = !score && !stress;
     if (stress) {
@@ -437,7 +587,7 @@ function renderResults() {
 
     unmountChart?.();
     const samples: FrameSample[] = report.frameTimes.tMs.map((tMs, i) => ({ tMs, frameTimeMs: report.frameTimes.frameTimeMs[i] }));
-    unmountChart = mountFrameChart(element('frame-chart'), samples, report.segments);
+    unmountChart = report.diffusion ? undefined : mountFrameChart(element('frame-chart'), samples, report.segments);
 
     const hasGpuTimes = report.rows.some(row => row.avgGpuTimeMs !== null);
     element('table-title').textContent = `By ${resultLabel.toLowerCase()}`;
@@ -476,7 +626,7 @@ element('run-again').addEventListener('click', () => {
     if (!shown || busy) return;
     const { report } = shown;
     const scene = simulations.find(candidate => candidate.id === report.scene.id);
-    if (!scene || !(report.settings.resolution in renderResolutions)) return;
+    if (!scene || (scene.kind === 'diffusion' ? !diffusionPresets.some(preset => preset.id === report.settings.resolution) : !(report.settings.resolution in renderResolutions))) return;
     location.hash = `#/scene/${scene.id}`;
     // The hash change selects the scene; then the run's settings apply and it starts
     setTimeout(() => {

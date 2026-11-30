@@ -27,3 +27,6 @@ test-results
 
 # Uploaded benchmark results (written by the dev server)
 results
+
+# Verified diffusion weights are downloaded separately, never committed.
+public/models/

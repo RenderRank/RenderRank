@@ -11,7 +11,7 @@ export default defineConfig({
         reuseExistingServer: !process.env.CI,
         // Sign-in tests need a server built with the fake Google client (tests/fake-google.ts). A reused server must
         // have been started with the same value.
-        env: { VITE_GOOGLE_CLIENT_ID: testClientId },
+        env: { VITE_GOOGLE_CLIENT_ID: testClientId, VITE_DIFFUSION_MODEL_BASE: process.env.VITE_DIFFUSION_MODEL_BASE ?? '' },
     },
     use: {
         baseURL: process.env.PREVIEW_URL || 'http://127.0.0.1:5175',

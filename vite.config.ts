@@ -2,10 +2,14 @@ import { defineConfig } from 'vite'
 import { resultsApi } from './scripts/results-api'
 
 export default defineConfig({
+    optimizeDeps: { include: ['onnxruntime-web/webgpu', '@noble/hashes/sha2.js', '@noble/hashes/utils.js'] },
+    worker: { format: 'es' },
     // Saves uploaded results to results/ on this machine. Static hosting (GitHub Pages) has no such endpoint.
     plugins: [resultsApi()],
     build: {
-        target: 'esnext'
+        target: 'esnext',
+        // Optional local test weights must not become a multi-GB site deployment.
+        copyPublicDir: false,
     },
     base: process.env.GITHUB_ACTIONS_BASE || '/',
     server: {

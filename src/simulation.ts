@@ -29,6 +29,7 @@ export interface SimulationSession {
 }
 
 export async function createSimulation(canvas: HTMLCanvasElement, simulation: Simulation, onLost: (message: string) => void): Promise<SimulationSession> {
+    if (simulation.kind === 'diffusion') throw new Error('Diffusion uses its own inference session.');
     if (simulation.kind === 'procedural') {
         return (await import('./procedural/orrery_session')).createOrrerySession(canvas, onLost);
     }

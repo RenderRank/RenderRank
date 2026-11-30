@@ -87,7 +87,7 @@ export function renderReport(container: HTMLElement, report: RunReport) {
         ['Test', report.stress ? `Stress test · ${report.stress.loops} loops` : 'Benchmark'],
         ['Renderer', report.scene.renderer],
         ['Resolution', `${report.settings.resolution} · ${report.settings.width} × ${report.settings.height}`],
-        ['Frame-time samples', report.frameTimes.tMs.length],
+        [report.diffusion ? 'Measured images' : 'Frame-time samples', report.diffusion?.runs.length ?? report.frameTimes.tMs.length],
         ['Segments', segments],
         ['Page', report.page],
         ['Report schema', `Version ${report.schemaVersion}`],
@@ -140,6 +140,21 @@ export function renderReport(container: HTMLElement, report: RunReport) {
     ] : [['WebGL', undefined]])));
 
     const parts: HTMLElement[] = [grid];
+    if (report.diffusion) {
+        const { protocol, model, prompt, preset, backend } = report.diffusion;
+        parts.push(card('Diffusion workload', definitionList([
+            ['Protocol', protocol.id], ['Model', model.repository], ['Revision', model.revision],
+            ['Runtime', protocol.runtime], ['Backend', backend], ['Precision', protocol.precision],
+            ['Preset', `${preset.name} · ${preset.width} × ${preset.height}`],
+            ['Prompts', report.diffusion.images ? `${report.diffusion.images.length} fixed prompts · shown with the image grid` : prompt],
+            ['Scheduler', protocol.scheduler], ['Denoising steps', protocol.steps], ['Timestep', protocol.timestep],
+            ['Decoder output', protocol.decoderOutput ?? 'WebGPU clamp to [0, 1]'],
+            ['Prompt encoding', protocol.promptEncoding ?? 'Every generation'],
+            ['Guidance scale', protocol.guidanceScale], ['Seed', protocol.seed], ['Batch size', protocol.batchSize],
+            ['Warmup images', protocol.warmupImages], ['Measured images', protocol.measuredImages],
+            ...model.files.map(file => [file.id + ' SHA-256', file.sha256] as Entry),
+        ]), { wide: true }));
+    }
     // Identifiers from the code, so they stay as-is
     parts.push(card('Workload constants', definitionList(Object.entries(report.workload), 'report-list code columns'), { wide: true, count: Object.keys(report.workload).length }));
     if (gpu) {
