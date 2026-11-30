@@ -13,7 +13,7 @@ test('root opens the library without fetching or starting a scene', async ({ pag
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Simulations', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
-    await expect(page.locator('.scene-card')).toHaveCount(2);
+    await expect(page.locator('.scene-card')).toHaveCount(3);
     // The Orrery is listed first
     await expect(page.locator('.scene-card').first()).toHaveAttribute('data-scene', 'orrery');
     await expect(sceneNav(page, 'Sponza')).toBeVisible();
@@ -303,5 +303,5 @@ test('sign-in reports when Google can\'t be reached', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page.locator('#sign-in-status')).toContainText('Could not reach Google');
-    await expect(page.locator('.scene-card')).toHaveCount(2);
+    await expect(page.locator('.scene-card')).toHaveCount(3);
 });

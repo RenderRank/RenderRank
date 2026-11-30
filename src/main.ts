@@ -1,5 +1,6 @@
-import { simulations, renderResolutions, stabilityPassMark, stressLoopRange, maxPointLights } from './simulations';
-import type { Simulation } from './simulations';
+import { simulations, renderResolutions, stabilityPassMark, stressLoopRange, maxPointLights, importedAsset } from './simulations';
+import type { AssetSimulation, Simulation } from './simulations';
+import { localAssetSource } from './assets/source';
 import { inspectDevice } from './device';
 import type { SimulationSession } from './simulation';
 import { mountFrameChart, Sparkline } from './ui/frame_chart';
@@ -68,6 +69,13 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
             <section id="view-library" aria-labelledby="library-heading">
                 <div class="page-heading"><div><h1 id="library-heading">Simulations</h1><p>Choose a scene to set up a run.</p></div><span class="scene-count">${String(simulations.length).padStart(2, '0')} <span>AVAILABLE</span></span></div>
                 <div class="scene-cards">${simulations.map((scene, i) => `<a class="scene-card" data-scene="${scene.id}" href="#/scene/${scene.id}"><div class="scene-image"><img src="${scene.preview}" alt="${scene.previewAlt}"><span class="scene-number">SCENE ${String(i + 1).padStart(2, '0')}</span></div><div class="scene-card-body"><div><span class="eyebrow">${scene.category}</span><h2>${scene.name}</h2><p>${scene.summary}</p></div><span class="scene-card-arrow">${icon('arrow')}</span></div></a>`).join('')}</div>
+                <section id="open-asset" class="open-report" aria-labelledby="open-asset-title">
+                    <div class="open-report-text"><h2 id="open-asset-title">Open 3D asset</h2><p>Choose a static GLB, or a glTF with its buffers and textures. Use a folder to preserve nested paths. Files stay in your browser.</p></div>
+                    <div class="asset-file-actions"><button id="open-asset-files" class="button secondary compact">Choose files</button><button id="open-asset-folder" class="button secondary compact">Choose folder</button></div>
+                    <input id="asset-files" type="file" multiple hidden>
+                    <input id="asset-folder" type="file" webkitdirectory multiple hidden>
+                    <p id="asset-import-status" class="open-report-status" role="alert" hidden></p>
+                </section>
                 <section id="open-report" class="open-report" aria-labelledby="open-report-title">
                     <div class="open-report-text"><h2 id="open-report-title">Saved report</h2><p>Open a run report saved with Export JSON to see its results again. You can also drop the file here.</p></div>
                     <button id="open-report-button" class="button secondary compact">${icon('file')}Open report</button>
@@ -84,6 +92,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
                         <div class="scene-image framed"><img id="scene-image" alt=""></div>
                         <div class="scene-specs"><div><span>GRAPHICS API</span><strong>WebGPU</strong></div><div><span>RENDERER</span><strong id="spec-renderer"></strong></div><div><span>MATERIALS</span><strong id="spec-materials"></strong></div></div>
                         <p id="scene-description" class="scene-description"></p>
+                        <p id="asset-credit" class="run-note" hidden></p>
                     </div>
                     <section class="configuration" aria-labelledby="config-title">
                         <span class="eyebrow" id="config-title">RUN SETTINGS</span>
@@ -121,7 +130,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
             <footer><span>RenderRank</span><span>Browser-based GPU benchmarking</span></footer>
         </main>
     </div>
-    <dialog id="viewer" aria-labelledby="viewer-title"><div class="viewer-shell"><div class="viewer-toolbar"><button id="close-viewer" class="button secondary compact">${icon('back')}Back</button><div class="viewer-title"><strong id="viewer-title"></strong><span id="viewer-mode">Preview</span></div><div class="live"><figure class="live-chart"><figcaption>Frame time</figcaption><div class="live-chart-plot"><span id="live-graph-axis" class="live-chart-axis" aria-hidden="true"></span><canvas id="live-graph" class="live-graph" role="img" aria-label="Recent frame times"></canvas></div></figure><span id="live-metrics" class="live-metrics"></span></div></div><div class="canvas-wrap"><canvas id="mainCanvas" tabindex="0"></canvas><div id="loading" class="loading" role="status"><span class="spinner"></span><span id="loading-message"></span></div></div><div class="viewer-footer"><span id="viewer-help"></span><span id="benchmark-progress" role="status"></span></div></div></dialog>
+    <dialog id="viewer" aria-labelledby="viewer-title"><div class="viewer-shell"><div class="viewer-toolbar"><button id="close-viewer" class="button secondary compact">${icon('back')}Back</button><div class="viewer-title"><strong id="viewer-title"></strong><span id="viewer-mode">Preview</span></div><button id="reset-camera" class="button secondary compact" hidden>Reset camera</button><div class="live"><figure class="live-chart"><figcaption>Frame time</figcaption><div class="live-chart-plot"><span id="live-graph-axis" class="live-chart-axis" aria-hidden="true"></span><canvas id="live-graph" class="live-graph" role="img" aria-label="Recent frame times"></canvas></div></figure><span id="live-metrics" class="live-metrics"></span></div></div><div class="canvas-wrap"><canvas id="mainCanvas" tabindex="0"></canvas><div id="loading" class="loading" role="status"><span class="spinner"></span><span id="loading-message"></span></div></div><div class="viewer-footer"><span id="viewer-help"></span><span id="benchmark-progress" role="status"></span></div></div></dialog>
 `;
 
 const run = element<HTMLButtonElement>('run');
@@ -142,34 +151,66 @@ let initializing: Promise<SimulationSession> | undefined;
 let controller: AbortController | undefined;
 let busy = false;
 let failed = false;
+let gpuReady = false;
 let adapter: GPUAdapter | undefined;
 let shown: ShownResult | undefined;
 let unmountChart: (() => void) | undefined;
+let localAsset: AssetSimulation | undefined;
+let disposal = Promise.resolve();
+
+function setBusy(value: boolean) {
+    busy = value;
+    run.disabled = preview.disabled = busy || failed || !gpuReady;
+}
+setBusy(false);
+
+function releaseSession() {
+    const previous = session;
+    session = undefined;
+    initializing = undefined;
+    disposal = disposal.then(() => previous?.destroy()).then(() => {}).catch(error => {
+        console.warn('Could not finish releasing the previous viewer.', error);
+    });
+}
+
+function findSimulation(id: string) {
+    return localAsset?.id === id ? localAsset : simulations.find(candidate => candidate.id === id);
+}
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Screens
 
 function selectSimulation(scene: Simulation) {
-    const changed = selected.id !== scene.id;
+    const changed = selected !== scene;
     if (changed) {
-        session?.destroy();
-        session = undefined;
-        initializing = undefined;
+        releaseSession();
     }
     selected = scene;
     element('scene-heading').textContent = scene.name;
     element('scene-type').textContent = `${scene.category} · ${scene.summary}`;
     element('scene-description').textContent = scene.description;
+    const credit = element('asset-credit');
+    credit.replaceChildren();
+    credit.hidden = scene.kind !== 'asset' || !scene.attribution;
+    if (scene.kind === 'asset' && scene.attribution) {
+        const link = document.createElement('a');
+        link.href = scene.attribution.url;
+        link.textContent = scene.attribution.label;
+        credit.append(link);
+    }
     element('spec-renderer').textContent = scene.renderer;
     element('spec-materials').textContent = scene.materials;
     element('light-settings').hidden = scene.kind !== 'gltf';
+    run.hidden = scene.kind === 'asset';
+    element('config-title').textContent = scene.kind === 'asset' ? 'VIEW SETTINGS' : 'RUN SETTINGS';
     element('test-settings').hidden = !scene.stress;
     // A different scene starts on its benchmark, not on a stress test chosen for the last one
     if (!scene.stress || changed) testMode.value = 'benchmark';
     if (scene.stress && (changed || loopsInput.value === '')) loopsInput.value = String(scene.stress.defaultLoops);
     updateRunMode();
     const image = element<HTMLImageElement>('scene-image');
-    image.src = scene.preview;
+    image.parentElement!.hidden = !scene.preview;
+    if (scene.preview) image.src = scene.preview; else image.removeAttribute('src');
     image.alt = scene.previewAlt;
     element('last-result').hidden = shown?.report.scene.id !== scene.id;
 }
@@ -209,7 +250,7 @@ loopsInput.addEventListener('change', () => {
 
 function showScreen() {
     const [, view, id] = location.hash.split('/');
-    const scene = simulations.find(candidate => candidate.id === id);
+    const scene = findSimulation(id);
     const screen = view === 'scene' && scene ? 'scene' : view === 'results' && shown ? 'results' : 'library';
 
     // A different scene can't take over while one is running
@@ -259,12 +300,15 @@ async function checkGpu() {
         adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }) ?? undefined;
         if (!adapter) throw new Error('No compatible GPU was found. Check that hardware acceleration is enabled in your browser.');
         displayDevice();
+        gpuReady = true;
+        setBusy(busy);
         element('gpu-status').innerHTML = '<span class="status-dot ready"></span>WebGPU ready';
     } catch (error) {
         displayDevice();
         element('gpu-status').innerHTML = '<span class="status-dot unavailable"></span>WebGPU unavailable';
         showCompatibility((error as Error).message);
-        run.disabled = preview.disabled = true;
+        gpuReady = false;
+        setBusy(busy);
     }
 }
 void checkGpu();
@@ -281,10 +325,11 @@ function segmentLabel(message: string): string | undefined {
 
 async function openSimulation(benchmark: boolean) {
     if (busy || failed) return;
-    busy = true;
+    setBusy(true);
     controller = new AbortController();
     const signal = controller.signal;
     const scene = selected;
+    if (benchmark && scene.kind === 'asset') { setBusy(false); return; }
     const loops = benchmark && stressSelected() ? stressLoops() : 1;
     // Keeps the display awake during a run: a display that sleeps hides the tab, which invalidates the result
     let wakeLock: WakeLockSentinel | undefined;
@@ -292,6 +337,9 @@ async function openSimulation(benchmark: boolean) {
     element('viewer-title').textContent = scene.name;
     element('viewer-mode').textContent = !benchmark ? 'Preview' : loops > 1 ? 'Stress test' : 'Benchmark';
     element('benchmark-progress').textContent = '';
+    element('compatibility').hidden = true;
+    element('reset-camera').hidden = scene.kind !== 'asset';
+    element<HTMLButtonElement>('reset-camera').disabled = true;
     element('live-metrics').textContent = '';
     element('loading').hidden = false;
     element('loading-message').textContent = `Loading ${scene.name}…`;
@@ -299,17 +347,23 @@ async function openSimulation(benchmark: boolean) {
     canvas.setAttribute('aria-label', `${scene.name} scene`);
     sparkline.clear();
     try {
-        initializing ??= import('./simulation').then(module => module.createSimulation(canvas, scene, message => {
-            failed = true;
+        const pending = initializing ??= disposal.then(() => import('./simulation')).then(module => module.createSimulation(canvas, scene, message => {
+            failed = scene.kind !== 'asset';
             controller?.abort();
             session?.stop();
             showCompatibility(message);
-            viewer.close();
-            run.disabled = preview.disabled = true;
-            busy = false;
-        }));
-        session = await initializing;
-        if (signal.aborted) return;
+            closeViewer();
+            setBusy(false);
+        }, signal));
+        const ready = await pending;
+        if (signal.aborted) {
+            if (scene.kind === 'asset') {
+                await ready.destroy();
+                if (initializing === pending) initializing = undefined;
+            } else session = ready;
+            return;
+        }
+        session = ready;
         session.configure(resolution.value, Number(lights.value));
         session.setMetricsCallback((fps, frameTime, gpuTime) => {
             element('live-metrics').textContent = `${fps.toFixed(0)} FPS  /  ${frameTime.toFixed(1)} ms` + (gpuTime === undefined ? '' : `  ·  GPU ${gpuTime.toFixed(1)} ms`);
@@ -335,6 +389,8 @@ async function openSimulation(benchmark: boolean) {
         });
 
         element('loading').hidden = true;
+        element<HTMLButtonElement>('reset-camera').disabled = !session.resetCamera;
+        if (session.getDescription) element('benchmark-progress').textContent = session.getDescription();
         session.start(!benchmark);
         canvas.focus();
         if (benchmark) {
@@ -365,7 +421,8 @@ async function openSimulation(benchmark: boolean) {
         }
     } finally {
         void wakeLock?.release().catch(() => {});
-        if (!viewer.open) busy = false;
+        if (!viewer.open) setBusy(false);
+        if (signal.aborted && !session) initializing = undefined;
     }
 }
 
@@ -375,12 +432,14 @@ function closeViewer() {
     session?.setSampleCallback(null);
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     viewer.close();
-    if (session && !session.isBenchmarkRunning()) busy = false;
+    if (session && !session.isBenchmarkRunning()) setBusy(false);
+    if (selected.kind === 'asset' && session) releaseSession();
 }
 run.addEventListener('click', () => void openSimulation(true));
 preview.addEventListener('click', () => void openSimulation(false));
 element('close-viewer').addEventListener('click', closeViewer);
 viewer.addEventListener('cancel', event => { event.preventDefault(); closeViewer(); });
+element('reset-camera').addEventListener('click', () => session?.resetCamera?.());
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Results
@@ -533,6 +592,40 @@ upload.addEventListener('click', async () => {
 
 const reportFile = element<HTMLInputElement>('report-file');
 const openReport = element('open-report');
+
+function openAssetFiles(files: File[]) {
+    const status = element('asset-import-status');
+    status.hidden = true;
+    try {
+        if (busy) return;
+        localAsset = importedAsset(localAssetSource(files));
+        if (location.hash === '#/scene/local-asset') showScreen();
+        else location.hash = '#/scene/local-asset';
+    } catch (error) {
+        status.textContent = (error as Error).message;
+        status.hidden = false;
+    }
+}
+for (const [buttonId, inputId] of [['open-asset-files', 'asset-files'], ['open-asset-folder', 'asset-folder']]) {
+    const input = element<HTMLInputElement>(inputId);
+    element(buttonId).addEventListener('click', () => input.click());
+    input.addEventListener('change', () => {
+        if (input.files?.length) openAssetFiles([...input.files]);
+        input.value = '';
+    });
+}
+const assetDrop = element('open-asset');
+assetDrop.addEventListener('dragover', event => {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    assetDrop.classList.add('dragging');
+});
+assetDrop.addEventListener('dragleave', () => assetDrop.classList.remove('dragging'));
+assetDrop.addEventListener('drop', event => {
+    event.preventDefault();
+    assetDrop.classList.remove('dragging');
+    if (event.dataTransfer?.files.length) openAssetFiles([...event.dataTransfer.files]);
+});
 
 async function openReportFile(file: File) {
     const status = element('open-report-status');

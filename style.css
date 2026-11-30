@@ -220,4 +220,10 @@ main > .compatibility { margin: 0 0 24px; }
 /* Scene setup: benchmark or stress test */
 #test-settings { margin-top: 25px; }
 #loop-settings { margin-top: 25px; }
+.asset-file-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+#asset-credit a { text-decoration: underline; text-underline-offset: 3px; }
+#scene-heading, #viewer-title, #benchmark-progress { overflow-wrap: anywhere; }
+.viewer-title { min-width: 0; }
+.viewer-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#mainCanvas { touch-action: none; }
 .number-input { display: block; margin-top: 10px; border: 1px solid #36383e; border-radius: 6px; background: #202125; color: #dedee1; width: 100%; padding: 12px 10px; font-size: 12px; font-variant-numeric: tabular-nums; }
