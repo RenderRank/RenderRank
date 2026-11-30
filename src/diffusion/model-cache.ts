@@ -1,12 +1,13 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { modelManifest } from './config';
+import modelManifest from './model-manifest.json';
 
-type ModelFile = typeof modelManifest.files[number];
+export interface VerifiedFile { id: string; path: string; bytes: number; sha256: string; url?: string }
 
-export async function loadModel(file: ModelFile, progress: (message: string) => void, allowCache = true): Promise<ArrayBuffer> {
+export async function loadModel(file: VerifiedFile, progress: (message: string) => void, allowCache = true): Promise<ArrayBuffer> {
     const base = import.meta.env.VITE_DIFFUSION_MODEL_BASE || modelManifest.baseUrl;
-    const url = new URL(file.path, new URL(base.endsWith('/') ? base : base + '/', location.origin));
+    const url = file.url ? new URL(file.url, location.origin)
+        : new URL(file.path, new URL(base.endsWith('/') ? base : base + '/', location.origin));
     let directory: FileSystemDirectoryHandle | undefined;
     try { if (allowCache) directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('renderrank-diffusion-v1', { create: true }); }
     catch { /* Private/limited storage: use an uncached download. */ }

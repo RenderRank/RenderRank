@@ -8,7 +8,7 @@ RenderRank runs WebGPU rendering tests in the browser. Select a scene, choose a 
 
 Requires a WebGPU-compatible browser and GPU.
 
-**Stable Diffusion benchmark:** NanoDiffuser generates 25 different 512 × 512 images locally with seed 42, one DEIS step and batch size 1. After two warmup images, it measures one generation per fixed prompt. Results show a 5 × 5 image grid with hover/focus prompts, settings, images/minute, latency and variation. The browser automatically downloads about 397 MB of model files, with caching when available; downloading/loading are excluded from timing. See [protocol, local testing and licensing](doc/diffusion-benchmark.md).
+**Stable Diffusion benchmark:** NanoDiffuser generates 25 different 512 × 512 images locally with seed 42, one DEIS step and batch size 1. After two warmup images, it measures one generation per fixed prompt. Results show a 5 × 5 image grid with hover/focus prompts, settings, images/minute, latency and variation. The browser automatically downloads about 333 MB of model and precomputed-prompt data, with caching when available; downloading/loading are excluded from timing. Prompt embeddings are precomputed, so the browser never downloads or runs the text encoder. See [protocol, local testing and licensing](doc/diffusion-benchmark.md).
 
 ## Team
 

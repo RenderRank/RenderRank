@@ -10,7 +10,7 @@ import type { FrameSample, Segment } from './ui/frame_chart';
 import type { DiffusionResult } from './diffusion/config';
 
 export interface RunReport {
-    schemaVersion: 1 | 2 | 3;
+    schemaVersion: 1 | 2 | 3 | 4;
     finishedAt: string;  // ISO 8601
     page: string;        // origin and path of the page that ran it, without the hash
     scene: { id: string; name: string; kind: Simulation['kind']; renderer: string };
@@ -32,7 +32,7 @@ export interface RunReport {
     // Parallel arrays keep the series compact
     frameTimes: { tMs: number[]; frameTimeMs: number[] };
     device: DeviceReport;
-    // Schema 2: single output. Schema 3: ordered prompt/image suite and measurements.
+    // Schema 2: single output; 3: prompt/image suite; 4: prepared conditioning provenance.
     diffusion?: DiffusionResult;
 }
 

@@ -6,7 +6,9 @@ import { pipeline } from 'node:stream/promises';
 
 const manifest = JSON.parse(await readFile(new URL('../src/diffusion/model-manifest.json', import.meta.url)));
 const root = new URL(`../public/models/${manifest.directory}/`, import.meta.url);
-for (const file of manifest.files) {
+const files = process.argv.includes('--include-text-encoder') ? manifest.files
+    : manifest.files.filter(file => !file.id.startsWith('text_encoder'));
+for (const file of files) {
     const destination = new URL(file.path, root);
     await mkdir(new URL('.', destination), { recursive: true });
     try {

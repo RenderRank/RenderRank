@@ -53,11 +53,11 @@ test('diffusion setup has 25 fixed prompts and one native size preset, without l
     await expect(page.locator('#preset-description')).toContainText('1 DEIS step');
     await expect(page.locator('#preset-description')).toContainText('Seed 42');
     await expect(page.locator('#preset-description')).toContainText('25 measured images');
-    await expect(page.locator('#preset-description')).toContainText('encoded during setup');
+    await expect(page.locator('#preset-description')).toContainText('Precomputed prompts are loaded during setup');
     await expect(page.locator('#scene-description')).not.toContainText('calibration device');
     await expect(page.locator('#preset-description')).not.toContainText('calibration device');
     await expect(page.locator('#scene-description')).not.toContainText('The results show');
-    await expect(page.locator('#run-note')).toContainText('397 MB');
+    await expect(page.locator('#run-note')).toContainText('333 MB');
     await expect(page.locator('#light-settings')).toBeHidden();
     await expect(page.locator('#test-settings')).toBeHidden();
     await expect(page.locator('#loop-settings')).toBeHidden();
@@ -100,7 +100,7 @@ test('diffusion download cancellation and errors leave the controls usable', asy
     let release!: () => void;
     const hold = new Promise<void>(resolve => { release = resolve; });
     let shouldHold = true;
-    await page.route('**/text_encoder_q4.onnx', async route => {
+    await page.route('**/unet_mixed_q4q8.onnx', async route => {
         requested();
         if (shouldHold) await hold;
         await route.fulfill({ status: 503, body: 'Unavailable' }).catch(() => {});

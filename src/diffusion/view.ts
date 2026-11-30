@@ -66,6 +66,7 @@ export function renderDiffusionResults(container: HTMLElement, result: Diffusion
     const scroll = node('div', undefined, 'table-scroll');
     scroll.append(table);
     const encoding = result.promptEncodingMs === undefined ? '' : ` Prompt encoding was completed during setup (${(result.promptEncodingMs / 1000).toFixed(2)} s, included in initialization).`;
-    const setup = node('p', `Model download / initialization: ${(result.initializationMs / 1000).toFixed(1)} s · Warmup: ${(result.warmupMs / 1000).toFixed(1)} s. Both are excluded from the measured runs.${encoding} Timings include CPU scheduler and runtime shape operations, GPU execution, and output readback; display and image encoding are excluded.`, 'run-note');
+    const prepared = result.conditioningLoadMs === undefined ? '' : ` Precomputed prompts loaded in ${(result.conditioningLoadMs / 1000).toFixed(2)} s (included in initialization); no text encoding ran on this device.`;
+    const setup = node('p', `Model download / initialization: ${(result.initializationMs / 1000).toFixed(1)} s · Warmup: ${(result.warmupMs / 1000).toFixed(1)} s. Both are excluded from the measured runs.${encoding}${prepared} Timings include CPU scheduler and runtime shape operations, GPU execution, and output readback; display and image encoding are excluded.`, 'run-note');
     container.replaceChildren(metrics, note, output, caption, node('h2', 'Average time per image, grouped by run order', 'section-title'), scroll, setup);
 }
