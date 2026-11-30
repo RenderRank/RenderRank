@@ -25,7 +25,7 @@ function checkReport(data: JsonObject) {
     need(isString(data.page), 'page');
     const scene = data.scene;
     need(isObject(scene) && isString(scene.id) && isString(scene.name) && isString(scene.renderer)
-        && (scene.kind === 'gltf' || scene.kind === 'procedural'), 'scene');
+        && (scene.kind === 'gltf' || scene.kind === 'procedural' || ((data.schemaVersion === 2 || data.schemaVersion === 3) && scene.kind === 'diffusion')), 'scene');
     const settings = data.settings;
     need(isObject(settings) && isString(settings.resolution) && isNumber(settings.width) && isNumber(settings.height), 'settings');
     need(allValues(data.workload, isNumber), 'workload');
@@ -39,6 +39,55 @@ function checkReport(data: JsonObject) {
     const frameTimes = data.frameTimes;
     need(isObject(frameTimes) && all(frameTimes.tMs, isNumber) && all(frameTimes.frameTimeMs, isNumber)
         && (frameTimes.tMs as unknown[]).length === (frameTimes.frameTimeMs as unknown[]).length, 'frameTimes');
+    if (data.schemaVersion === 2 || data.schemaVersion === 3) {
+        const inference = data.diffusion;
+        const nonnegative = (value: unknown) => isNumber(value) && value >= 0;
+        const positive = (value: unknown) => isNumber(value) && value > 0;
+        need(isObject(scene) && scene.kind === 'diffusion' && score === null, 'diffusion scene');
+        if (!isObject(inference)) {
+            problems.push('diffusion');
+        } else {
+            const { protocol, model, preset } = inference;
+            need(isObject(protocol) && ['id', 'model', 'runtime', 'precision', 'scheduler'].every(key => isString(protocol[key]))
+                && ['steps', 'timestep', 'guidanceScale', 'seed', 'batchSize', 'warmupImages', 'measuredImages', 'latentScale', 'sigma'].every(key => nonnegative(protocol[key])), 'diffusion.protocol');
+            need(isObject(protocol) && optional(protocol.decoderClipNode, isString) && optional(protocol.decoderOutput, isString)
+                && optional(protocol.promptEncoding, isString), 'diffusion.execution');
+            need(isObject(model) && isString(model.repository) && isString(model.revision) && isString(model.baseUrl)
+                && all(model.files, file => isObject(file) && isString(file.id) && isString(file.path) && positive(file.bytes)
+                    && isString(file.sha256) && /^[a-f0-9]{64}$/.test(file.sha256)), 'diffusion.model');
+            need(isObject(preset) && isString(preset.id) && isString(preset.name) && positive(preset.width) && positive(preset.height)
+                && isObject(settings) && preset.width === settings.width && preset.height === settings.height && preset.id === settings.resolution, 'diffusion.preset');
+            need(isString(inference.prompt) && all(inference.tokenIds, value => Number.isInteger(value) && isNumber(value) && value >= 0)
+                && Array.isArray(inference.tokenIds) && inference.tokenIds.length === 77, 'diffusion.prompt');
+            need(inference.backend === 'webgpu' && nonnegative(inference.initializationMs) && nonnegative(inference.warmupMs)
+                && optional(inference.promptEncodingMs, nonnegative), 'diffusion.backend');
+            need(Array.isArray(inference.runs) && inference.runs.length > 0 && inference.runs.length <= 512
+                && all(inference.runs, run => isObject(run) && nonnegative(run.textEncoderMs) && nonnegative(run.denoiserMs)
+                    && nonnegative(run.decoderMs) && positive(run.totalMs)), 'diffusion.runs');
+            need(positive(inference.imagesPerMinute) && positive(inference.medianMs) && nonnegative(inference.variationPercent)
+                && isBoolean(inference.valid) && isString(inference.note), 'diffusion.metrics');
+            need(isString(inference.image) && inference.image.length < 1024 * 1024
+                && /^data:image\/(webp|png);base64,[a-zA-Z0-9+/=]+$/.test(inference.image), 'diffusion.image');
+            if (data.schemaVersion === 3) {
+                const images = inference.images;
+                need(Array.isArray(images) && images.length > 0 && images.length <= 25
+                    && Array.isArray(inference.runs) && images.length === inference.runs.length
+                    && isObject(protocol) && images.length === protocol.measuredImages
+                    && all(images, image => isObject(image) && isString(image.promptId) && image.promptId.length <= 64
+                        && isString(image.prompt) && image.prompt.length > 0 && image.prompt.length <= 2000
+                        && Array.isArray(image.tokenIds) && image.tokenIds.length === 77
+                        && all(image.tokenIds, token => Number.isInteger(token) && nonnegative(token) && Number(token) <= 65535)
+                        && isString(image.image) && image.image.length <= 14000
+                        && /^data:image\/(webp|png);base64,[a-zA-Z0-9+/=]+$/.test(image.image)
+                        && Number.isInteger(image.previewWidth) && positive(image.previewWidth) && Number(image.previewWidth) <= 256
+                        && image.previewHeight === image.previewWidth), 'diffusion.images');
+                if (Array.isArray(images) && images.every(isObject)) {
+                    need(new Set(images.map(image => image.promptId)).size === images.length
+                        && new Set(images.map(image => image.prompt)).size === images.length, 'diffusion.images prompts');
+                }
+            } else need(inference.images === undefined, 'diffusion.images');
+        }
+    } else need(data.diffusion === undefined, 'schemaVersion');
 
     const device = data.device;
     if (!isObject(device)) {
@@ -73,7 +122,7 @@ export function parseRunReport(text: string): { report: RunReport; uploadedId?: 
         data = data.result;
     }
     if (!isObject(data) || !('schemaVersion' in data)) throw new Error('It isn’t a RenderRank run report.');
-    if (data.schemaVersion !== 1) throw new Error(`It uses report version ${String(data.schemaVersion)}, which this page can’t read.`);
+    if (data.schemaVersion !== 1 && data.schemaVersion !== 2 && data.schemaVersion !== 3) throw new Error(`It uses report version ${String(data.schemaVersion)}, which this page can’t read.`);
     const problems = checkReport(data);
     if (problems.length > 0) throw new Error(`These parts of the report are missing or malformed: ${problems.join(', ')}.`);
     return { report: data as unknown as RunReport, uploadedId };

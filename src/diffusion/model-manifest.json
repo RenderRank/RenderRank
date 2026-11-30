@@ -1,0 +1,44 @@
+{
+  "repository": "utkucoban/NanoDiffuser",
+  "revision": "1ddd730293a25d47a4393a372c21c18f00c16dfa",
+  "baseUrl": "https://huggingface.co/utkucoban/NanoDiffuser/resolve/1ddd730293a25d47a4393a372c21c18f00c16dfa/",
+  "directory": "nanodiffuser",
+  "files": [
+    {
+      "id": "text_encoder",
+      "path": "text_encoder_q4.onnx",
+      "bytes": 165192,
+      "sha256": "01d1fdf3d1639e7badb1f098488a22667642246afb7547b573d9aec9d9d12206"
+    },
+    {
+      "id": "text_encoder-data",
+      "path": "text_encoder_q4.onnx.data",
+      "bytes": 66276792,
+      "sha256": "009d9c5a79ea3db9f8fc5983744d1bd48fd853cdd2f7bec2501793c7c30e2f3b"
+    },
+    {
+      "id": "unet",
+      "path": "unet_mixed_q4q8.onnx",
+      "bytes": 58597136,
+      "sha256": "7c9a3d95a680e075dc3a968d9487612134cc61b98480aac075308ec754b5fe97"
+    },
+    {
+      "id": "unet-data",
+      "path": "unet_mixed_q4q8.onnx.data",
+      "bytes": 269300480,
+      "sha256": "58139e40e882ada9f5b43b95ff2388fb10acff59a1ae14dcf84300665e235b04"
+    },
+    {
+      "id": "vae_decoder",
+      "path": "vae_decoder_fp16.onnx",
+      "bytes": 29879,
+      "sha256": "815923524de29e78458f2a7d1bc11bbbd08de78530a6606a6cbf6fa33b30de28"
+    },
+    {
+      "id": "vae_decoder-data",
+      "path": "vae_decoder_fp16.onnx.data",
+      "bytes": 2441088,
+      "sha256": "d73caeb7485d734294055ecbe7be3306cb3af3cd87c1d812904508e5ff5db706"
+    }
+  ]
+}

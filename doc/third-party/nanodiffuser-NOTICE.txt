@@ -1,0 +1,26 @@
+NanoDiffuser model files
+Publisher/conversion: Utku Coban (utkucoban/NanoDiffuser).
+Pinned revision: 1ddd730293a25d47a4393a372c21c18f00c16dfa
+Source: https://huggingface.co/utkucoban/NanoDiffuser
+
+Inherited model: IDKiro/SDXS-512-DreamShaper.
+SDXS authors: Yuda Song, Zehao Sun, Xuanwu Yin.
+Source: https://huggingface.co/IDKiro/sdxs-512-dreamshaper
+Teacher/offline models: Lykon/DreamShaper-8-LCM and Lykon/DreamShaper-8.
+Tiny decoder: madebyollin/TAESD (MIT; accompanying taesd-LICENSE.txt).
+
+The NanoDiffuser publisher declares the converted weights under inherited
+CreativeML Open RAIL++-M licensing requirements. The complete license, including
+its use-based restrictions, accompanies this notice as nanodiffuser-LICENSE.txt.
+These restrictions apply to use of the model and derivatives and must be passed
+on to subsequent users/distributors.
+
+Publisher modifications: ONNX conversion, Q4 CLIP matrix/gather weights, mixed
+Q4 matrix and INT8 convolution storage in the UNet, FP16 TAESD decoder, browser
+compatibility changes, and an exported one-step DEIS sampling contract. The
+publisher reports no additional training or fine-tuning for this conversion.
+
+RenderRank uses these model files unchanged. It supplies its own fixed prompt,
+seeded input noise, benchmark orchestration, and report UI. File sizes and
+SHA-256 digests are recorded in src/diffusion/model-manifest.json and every run
+report. The preview thumbnail is an actual local output of this pipeline.

@@ -20,7 +20,9 @@
   "dependencies": {
     "@loaders.gl/gltf": "^4.2.2",
     "@loaders.gl/images": "^4.2.3",
+    "@noble/hashes": "2.4.0",
     "dat.gui": "^0.7.9",
+    "onnxruntime-web": "1.31.1",
     "stats.js": "^0.17.0",
     "wgpu-matrix": "^3.0.2"
   }
